@@ -1,24 +1,32 @@
 // Thin client for the FastAPI backend. No API keys live in the browser.
-// The API base is resolved once at startup (see initApi) so a deployed frontend can be pointed at a new backend
-// without rebuilding: VITE_API_URL (build time) > local dev > api-config.json (runtime).
+// API base. Order: VITE_API_URL (build time) > local dev (same host, :8000) > built-in default (the hosted backend).
+// The default is used immediately, so the page NEVER waits on the network to render; api-config.json is only a
+// background override (handy to repoint the site at a new backend without rebuilding).
+const DEFAULT_API = 'https://marundhumitra-api.onrender.com'
 export let API = import.meta.env.VITE_API_URL || ''
-const CONFIG_URLS = [
-  'https://raw.githubusercontent.com/Lokii2907/Unscripted/main/api-config.json', // editable without a redeploy
-  '/api-config.json',
-]
+const CONFIG_URLS = ['/api-config.json', 'https://raw.githubusercontent.com/Lokii2907/Unscripted/main/api-config.json']
 const isLocalHost = /^(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname)
+
+const timed = (url, ms, opts = {}) => {
+  const c = new AbortController()
+  const t = setTimeout(() => c.abort(), ms)
+  return fetch(url, { ...opts, signal: c.signal }).finally(() => clearTimeout(t))
+}
 
 export async function initApi() {
   if (API) return API
   if (isLocalHost) { API = `${location.protocol}//${location.hostname}:8000`; return API }
-  for (const u of CONFIG_URLS) {
-    try {
-      const r = await fetch(u + (u.startsWith('http') ? `?t=${Date.now()}` : ''), { cache: 'no-store' })
-      if (!r.ok) continue
-      const url = ((await r.json()).api_url || '').trim().replace(/\/+$/, '')
-      if (/^https:\/\//.test(url)) { API = url; return API }
-    } catch { /* try the next source */ }
-  }
+  API = DEFAULT_API                       // usable straight away
+  ;(async () => {                         // background refresh, never awaited by the UI
+    for (const u of CONFIG_URLS) {
+      try {
+        const r = await timed(u + (u.startsWith('http') ? `?t=${Date.now()}` : ''), 4000, { cache: 'no-store' })
+        if (!r.ok) continue
+        const url = ((await r.json()).api_url || '').trim().replace(/\/+$/, '')
+        if (/^https:\/\//.test(url)) { if (url !== API) console.info('[api] using backend from api-config.json:', url); API = url; return }
+      } catch { /* try the next source */ }
+    }
+  })()
   return API
 }
 
@@ -36,7 +44,8 @@ async function json(res) {
 const post = (path, body) =>
   fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(json)
 
-export const health = () => fetch(API + '/health').then(json)
+// A sleeping Render instance can take ~60 s to answer its first request, so allow for that.
+export const health = (ms = 70000) => timed(API + '/health', ms).then(json)
 export const demoSample = () => fetch(API + '/demo-sample').then(json)
 
 export const analyzeRx = (rxFile, stripFile) => {
@@ -60,14 +69,30 @@ export const verifyStrip = ({ blob, medicineId, slot, language, simulate }) => {
   return fetch(API + '/verify-strip', { method: 'POST', body: fd }).then(json)
 }
 
-// Returns an audio Blob, or null when the backend asks us to use browser speech synthesis.
+// Speech from the backend (ElevenLabs, or its on-disk cache of an earlier ElevenLabs render).
+// Resolves { blob } on success, or { blob: null, reason } when the caller should use browser speech instead.
 export const tts = async (text, lang) => {
-  const res = await fetch(API + '/tts', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang }),
-  })
-  if (!res.ok) return null
-  return res.blob()
+  let res
+  try {
+    res = await fetch(API + '/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang }) })
+  } catch (e) {
+    console.warn('[tts] FALLBACK -> browser speech. Backend unreachable:', e.message)
+    return { blob: null, reason: 'backend unreachable' }
+  }
+  if (!res.ok) {
+    let reason = `HTTP ${res.status}`
+    try { reason = (await res.json()).reason || reason } catch { /* keep status */ }
+    console.warn('[tts] FALLBACK -> browser speech. ElevenLabs unavailable:', reason)
+    return { blob: null, reason }
+  }
+  const source = res.headers.get('X-TTS-Source') || 'elevenlabs'
+  console.info(`[tts] OK ElevenLabs voice (${source}) voice=${res.headers.get('X-TTS-Voice') || '?'} model=${res.headers.get('X-TTS-Model') || '?'}`)
+  return { blob: await res.blob(), source }
 }
+
+// Tell the server log that the browser's own voice was used (so the log shows both outcomes).
+export const reportBrowserSpeech = (lang, reason, chars) =>
+  fetch(API + '/tts/report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang, reason, chars }) }).catch(() => {})
 
 export const postEvent = (ev) => post('/events', ev)
 export const getEvents = () => fetch(API + '/events').then(json)

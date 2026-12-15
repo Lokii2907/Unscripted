@@ -31,28 +31,40 @@ const tone = (freqs, { dur = 0.16, gap = 0.04, type = 'sine', vol = 0.25 } = {})
 const CHIME = { match: () => tone([660, 880, 1175]), uncertain: () => tone([440, 440], { dur: 0.22 }), mismatch: () => tone([300, 220, 300, 220], { dur: 0.2, type: 'sawtooth', vol: 0.2 }) }
 
 // ElevenLabs via backend /tts; falls back to the browser's speechSynthesis (never silent on bad Wi-Fi)
+const voicesReady = () => new Promise((res) => {
+  const have = () => window.speechSynthesis.getVoices().length > 0
+  if (have()) return res()
+  const done = () => res()
+  window.speechSynthesis.addEventListener('voiceschanged', done, { once: true })
+  setTimeout(done, 800)
+})
+
 async function speak(text, lang, onEnd) {
   stopAudio()
   if (!text) return onEnd?.()
-  try {
-    const blob = await api.tts(text, lang)
-    if (blob) {
-      const a = new Audio(URL.createObjectURL(blob))
-      current = a
-      a.onended = () => { current = null; onEnd?.() }
-      a.onerror = () => { current = null; onEnd?.() }
-      await a.play()
-      return
-    }
-  } catch { /* fall through to browser TTS */ }
-  if ('speechSynthesis' in window) {
-    const u = new SpeechSynthesisUtterance(text)
-    u.lang = LANG_TAG[lang] || 'ta-IN'
-    const v = speechSynthesis.getVoices().find((x) => x.lang?.toLowerCase().startsWith(lang))
-    if (v) u.voice = v
-    u.onend = () => onEnd?.()
-    speechSynthesis.speak(u)
-  } else onEnd?.()
+  const r = await api.tts(text, lang)
+  if (r.blob) {
+    const url = URL.createObjectURL(r.blob)
+    const a = new Audio(url)
+    current = a
+    const finish = () => { if (current === a) current = null; URL.revokeObjectURL(url); onEnd?.() }
+    a.onended = finish
+    a.onerror = () => { console.warn('[tts] audio element failed to play; falling back to browser speech'); finish() }
+    try { await a.play(); return } catch (e) { console.warn('[tts] play() blocked:', e.message); current = null }
+  }
+  // ---- fallback: the browser's own voice (never leave the patient in silence)
+  api.reportBrowserSpeech(lang, r.reason || 'audio playback failed', text.length)
+  if (!('speechSynthesis' in window)) { console.warn('[tts] no speechSynthesis available either'); return onEnd?.() }
+  await voicesReady()
+  const u = new SpeechSynthesisUtterance(text)
+  u.lang = LANG_TAG[lang] || 'ta-IN'
+  u.rate = 0.9                                   // a touch slower = clearer for elderly listeners
+  const v = speechSynthesis.getVoices().find((x) => x.lang?.toLowerCase().replace('_', '-').startsWith(lang))
+  if (v) { u.voice = v; console.info(`[tts] browser speech voice: ${v.name} (${v.lang})`) }
+  else console.warn(`[tts] no ${lang} voice installed in this browser; the default voice will mispronounce it`)
+  u.onend = () => onEnd?.()
+  u.onerror = () => onEnd?.()
+  speechSynthesis.speak(u)
 }
 
 const keyOf = (m, slot) => m.id + ':' + slot
@@ -118,7 +130,7 @@ export default function Patient({ published, setPublished }) {
     setResults((x) => ({ ...x, [k]: verdict }))
     setVstate(verdict.toLowerCase())
     CHIME[verdict.toLowerCase()]?.()
-    setTimeout(() => speak(alert, lang), 650)
+    setTimeout(() => speak(alert, lang), 450)
   }, [sel, slot, lang, pub])
 
   // ---- camera
@@ -216,7 +228,7 @@ export default function Patient({ published, setPublished }) {
 
         {/* actions */}
         <div className="controls">
-          <button className="bigbtn speak" onClick={toggleSpeak} disabled={!pub}><Speaker size={76} playing={playing} /></button>
+          <button className={'bigbtn speak' + (playing ? ' on' : '')} onClick={toggleSpeak} disabled={!pub}><Speaker size={76} playing={playing} /></button>
           <button className="bigbtn cam" onClick={openCam} disabled={!sel}>{vstate === 'loading' ? <Spinner size={68} /> : <Camera size={78} color="#fff" />}</button>
           <button className="bigbtn yes" onClick={confirm} disabled={!sel}><Check size={86} /></button>
           <button className="bigbtn no" onClick={skip} disabled={!sel}><Cross size={80} /></button>

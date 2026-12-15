@@ -35,10 +35,25 @@ export default function App() {
   const say = useCallback((msg) => { setToast(msg); setTimeout(() => setToast(''), 3200) }, [])
 
   useEffect(() => {
-    const ping = () => api.health().then(() => setOnline(true)).catch(() => setOnline(false))
-    ping(); const t = setInterval(ping, 8000)
-    api.getPublished().then((p) => p.version && setPublished(p)).catch(() => {})
-    return () => clearInterval(t)
+    // The hosted backend sleeps when idle (free tier). Keep knocking until it answers, and say so honestly meanwhile.
+    let alive = true; const t0 = Date.now(); let first = true
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+    ;(async () => {
+      while (alive) {
+        try {
+          await api.health()
+          if (!alive) return
+          setOnline(true)
+          if (first) { first = false; api.getPublished().then((p) => p.version && setPublished(p)).catch(() => {}) }
+          await sleep(8000)
+        } catch {
+          if (!alive) return
+          setOnline(Date.now() - t0 < 150000 ? 'waking' : false)   // first 2.5 min: assume it is still starting up
+          await sleep(3000)
+        }
+      }
+    })()
+    return () => { alive = false }
   }, [])
 
   const loadDemo = async () => {
@@ -74,8 +89,8 @@ export default function App() {
         <div className="nav-right">
           {!patientMode && (
             <span className="pill-status">
-              <i className={'dot ' + (online ? 'ok' : online === false ? 'bad' : '')} />
-              {online ? 'API online' : online === false ? 'API offline' : 'Connecting…'}
+              <i className={'dot ' + (online === true ? 'ok' : online === false ? 'bad' : '')} />
+              {online === true ? 'API online' : online === false ? 'API offline — retrying' : online === 'waking' ? 'Waking up the server… (up to 1 min)' : 'Connecting…'}
             </span>
           )}
           <button className="btn teal" onClick={loadDemo} disabled={demoBusy}>

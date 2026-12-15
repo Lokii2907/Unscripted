@@ -50,7 +50,8 @@ for _d in (STRIP_DIR, GEN_STRIPS, TTS_DIR):
 GEMINI_KEY = os.getenv("GEMINI_API_KEY", "")
 ADAPTION_KEY = os.getenv("ADAPTION_API_KEY", "")
 ELEVEN_KEY = os.getenv("ELEVENLABS_API_KEY", "")
-ELEVEN_VOICE = os.getenv("ELEVENLABS_VOICE_ID", "EXAVITQu4vr4xnSDxMaL")   # "Sarah" premade voice (works on free tier)
+ELEVEN_VOICE = os.getenv("ELEVENLABS_VOICE_ID", "EXAVITQu4vr4xnSDxMaL").strip()   # default "Sarah" (premade, free-tier safe); switch freely via .env
+ELEVEN_MODEL = os.getenv("ELEVENLABS_MODEL", "eleven_multilingual_v2").strip()   # also: eleven_v3, eleven_turbo_v2_5, eleven_flash_v2_5
 GEMINI_MODELS = [m.strip() for m in os.getenv("GEMINI_MODELS", "gemini-3.5-flash,gemini-3.6-flash,gemini-3.5-flash-lite").split(",") if m.strip()]
 # strip verification is latency-sensitive: try the lite model first
 GEMINI_VERIFY_MODELS = [m.strip() for m in os.getenv("GEMINI_VERIFY_MODELS", "gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.6-flash").split(",") if m.strip()]
@@ -456,27 +457,32 @@ def apply_adaption(meds: list[dict]) -> str:
 
 
 # --------------------------------------------------------------------------- Tamil / Hindi voice templates
-TA_SLOT = {"morning": "காலை", "afternoon": "மதியம்", "night": "இரவு"}
-HI_SLOT = {"morning": "सुबह", "afternoon": "दोपहर", "night": "रात"}
-TA_FOOD = {"after_food": "உணவுக்குப் பிறகு", "before_food": "உணவுக்கு முன்", "with_food": "உணவுடன்", "any": ""}
-HI_FOOD = {"after_food": "खाने के बाद", "before_food": "खाने से पहले", "with_food": "खाने के साथ", "any": ""}
-TA_COLOR = {"green": "பச்சை", "blue": "நீல", "pink": "இளஞ்சிவப்பு", "orange": "ஆரஞ்சு", "purple": "ஊதா", "red": "சிவப்பு", "gold": "தங்க", "silver": "வெள்ளி"}
+# Everyday spoken language, short sentences (each ends with its own full stop so the TTS pauses naturally):
+#   "<time of day>. <food rule>. <colour> card ... one tablet take."
+TA_SLOT_HEAD = {"morning": "காலை நேரம்.", "afternoon": "மதிய நேரம்.", "night": "இரவு நேரம்."}
+HI_SLOT_HEAD = {"morning": "सुबह का समय।", "afternoon": "दोपहर का समय।", "night": "रात का समय।"}
+TA_FOOD = {"after_food": "சாப்பிட்ட பிறகு.", "before_food": "சாப்பிடுவதற்கு முன்.", "with_food": "சாப்பாட்டோடு சேர்த்து.", "any": ""}
+HI_FOOD = {"after_food": "खाने के बाद।", "before_food": "खाने से पहले।", "with_food": "खाने के साथ।", "any": ""}
+TA_COLOR = {"green": "பச்சை கலர்", "blue": "நீல கலர்", "pink": "பிங்க் கலர்", "orange": "ஆரஞ்சு கலர்", "purple": "ஊதா கலர்",
+            "red": "சிவப்பு கலர்", "gold": "தங்க கலர்", "silver": "சில்வர் கலர்"}
 HI_COLOR = {"green": "हरे", "blue": "नीले", "pink": "गुलाबी", "orange": "नारंगी", "purple": "बैंगनी", "red": "लाल", "gold": "सुनहरे", "silver": "सिल्वर"}
-TA_NUM = {1: "ஒரு", 2: "இரண்டு", 3: "மூன்று"}
+TA_NUM = {1: "ஒரு", 2: "ரெண்டு", 3: "மூணு"}
 HI_NUM = {1: "एक", 2: "दो", 3: "तीन"}
+TA_NEXT = "அடுத்த மாத்திரை."
+HI_NEXT = "अगली दवा।"
 
 ALERTS = {
     "MATCH": {
-        "ta": "சரி. இந்த மாத்திரையை எடுத்துக்கொள்ளலாம்.",
-        "hi": "ठीक है, यह दवा ले सकते हैं।",
+        "ta": "சரியா இருக்கு. இந்த மாத்திரையை எடுத்துக்கோங்க.",
+        "hi": "ठीक है। यह दवा ले सकते हैं।",
     },
     "UNCERTAIN": {
-        "ta": "தெளிவாகத் தெரியவில்லை. அட்டையை கேமராவுக்கு அருகில் பிடித்து, வெளிச்சம் நன்றாக இருக்கும்படி மீண்டும் காட்டுங்கள்.",
-        "hi": "साफ़ नहीं दिख रहा। पत्ते को कैमरे के पास पकड़ें और रोशनी में फिर से दिखाएं।",
+        "ta": "சரியா தெரியலை. அட்டையை கேமராவுக்கு கிட்ட பிடிச்சு, வெளிச்சத்துல மறுபடி காட்டுங்க.",
+        "hi": "साफ़ नहीं दिख रहा। पत्ते को कैमरे के पास पकड़ें, और रोशनी में फिर दिखाएं।",
     },
     "MISMATCH": {
-        "ta": "நிறுத்துங்கள்! இது தவறான மாத்திரை அட்டை. இதை சாப்பிட வேண்டாம். உங்கள் குடும்பத்தினரிடம் அல்லது மருந்தாளரிடம் கேளுங்கள்.",
-        "hi": "रुकिए! यह गलत दवा का पत्ता है। इसे न खाएं। अपने परिवार या दवा विक्रेता से पूछें।",
+        "ta": "நிறுத்துங்க! இது வேற மாத்திரை. இதை சாப்பிடாதீங்க. வீட்டுல இருக்கிறவங்ககிட்ட, இல்லன்னா மருந்துக் கடையில கேளுங்க.",
+        "hi": "रुकिए! यह दूसरी दवा है। इसे मत खाइए। घर वालों से, या दवा की दुकान पर पूछिए।",
     },
 }
 
@@ -486,11 +492,11 @@ def voice_line(med: dict, slot: str) -> dict:
     ck = med.get("style", {}).get("color_key", "silver")
     food = med.get("food_rule", "any")
     cap = med.get("form") == "capsule"
-    ta_noun = ("கேப்சூலை" if n == 1 else "கேப்சூல்களை") if cap else ("மாத்திரையை" if n == 1 else "மாத்திரைகளை")
+    ta_noun = "கேப்சூல்" if cap else "மாத்திரை"
     hi_noun = "कैप्सूल" if cap else ("गोली" if n == 1 else "गोलियां")
-    ta = " ".join(x for x in [TA_SLOT[slot], TA_FOOD.get(food, "")] if x) + f", {TA_COLOR.get(ck, '')} நிற அட்டையில் உள்ள {TA_NUM[n]} {ta_noun} எடுத்துக்கொள்ளவும்."
-    hi = " ".join(x for x in [HI_SLOT[slot], HI_FOOD.get(food, "")] if x) + f", {HI_COLOR.get(ck, '')} रंग के पत्ते की {HI_NUM[n]} {hi_noun} लें।"
-    return {"ta": ta, "hi": hi}
+    ta_body = " ".join(x for x in [TA_FOOD.get(food, ""), f"{TA_COLOR.get(ck, '')} அட்டையில் இருக்கிற {TA_NUM[n]} {ta_noun} எடுத்துக்கோங்க."] if x)
+    hi_body = " ".join(x for x in [HI_FOOD.get(food, ""), f"{HI_COLOR.get(ck, '')} रंग के पत्ते की {HI_NUM[n]} {hi_noun} लें।"] if x)
+    return {"ta": f"{TA_SLOT_HEAD[slot]} {ta_body}", "hi": f"{HI_SLOT_HEAD[slot]} {hi_body}", "ta_body": ta_body, "hi_body": hi_body}
 
 
 # --------------------------------------------------------------------------- strips attach
@@ -513,11 +519,19 @@ def attach_visuals(meds: list[dict]) -> None:
 
 
 def build_scripts(meds: list[dict]) -> dict:
+    """One script per time of day: say the time once, then each medicine as its own short sentence group."""
     scripts = {}
-    for s in SLOT_ORDER:
-        lines = [m["voice"][s] for m in meds if s in m.get("voice", {})]
-        if lines:
-            scripts[s] = {"ta": " ".join(x["ta"] for x in lines), "hi": " ".join(x["hi"] for x in lines)}
+    for sl in SLOT_ORDER:
+        lines = [m["voice"][sl] for m in meds if sl in m.get("voice", {})]
+        if not lines:
+            continue
+        ta = [TA_SLOT_HEAD[sl]]
+        hi = [HI_SLOT_HEAD[sl]]
+        for i, ln in enumerate(lines):
+            if i:
+                ta.append(TA_NEXT); hi.append(HI_NEXT)
+            ta.append(ln["ta_body"]); hi.append(ln["hi_body"])
+        scripts[sl] = {"ta": " ".join(ta), "hi": " ".join(hi)}
     return scripts
 
 
@@ -571,6 +585,7 @@ def health():
         "adaption_model": ADAPTION_MODEL,
         "published": bool(STATE["published"]),
         "events": len(STATE["events"]),
+        "tts": {"voice": ELEVEN_VOICE, "model": ELEVEN_MODEL, **TTS_STATS},
     }
 
 
@@ -703,6 +718,7 @@ def _log_event(kind: str, med: dict | None, slot: str, verdict: str, detail: str
     ev = {
         "id": f"e{int(time.time() * 1000)}{len(STATE['events'])}",
         **_now(),
+        "version": (STATE["published"] or {}).get("version", 0),   # which published schedule this belongs to
         "kind": kind,                       # taken | skipped | mismatch
         "medicine_id": (med or {}).get("id", ""),
         "medicine_name": (med or {}).get("medicine_name", ""),
@@ -795,51 +811,108 @@ class TTSReq(BaseModel):
     lang: Literal["ta", "hi"] = "ta"
 
 
+class TTSReport(BaseModel):
+    lang: str = "ta"
+    reason: str = ""
+    chars: int = 0
+
+
+TTS_STATS = {"elevenlabs": 0, "cache": 0, "fallback": 0, "browser_speech": 0, "last_error": "", "last_ok_ms": 0}
+_LANG_CODE_MODELS = ("eleven_turbo_v2_5", "eleven_flash_v2_5")   # these accept an explicit language_code
+
+
+class TTSError(RuntimeError):
+    pass
+
+
+def tts_prepare(text: str, lang: str) -> str:
+    """Tidy text for speech: one space between sentences, always end on a full stop (a missing final stop is what
+    makes some voices clip the last syllable), and never cut mid-sentence when shortening."""
+    t = re.sub(r"\s+", " ", text or "").strip()
+    if len(t) > 900:
+        cut = max(t.rfind(c, 0, 900) for c in (".", "।", "!", "?"))
+        t = t[: cut + 1] if cut > 200 else t[:900]
+    if t and t[-1] not in ".।!?":
+        t += "।" if lang == "hi" else "."
+    return t
+
+
 def _tts_path(text: str, lang: str) -> Path:
-    return TTS_DIR / (hashlib.sha1(f"{ELEVEN_VOICE}|{lang}|{text}".encode("utf-8")).hexdigest()[:20] + ".mp3")
+    return TTS_DIR / (hashlib.sha1(f"{ELEVEN_VOICE}|{ELEVEN_MODEL}|{lang}|{text}".encode("utf-8")).hexdigest()[:20] + ".mp3")
 
 
-def synthesize(text: str, lang: str) -> bytes:
+def synthesize(text: str, lang: str) -> tuple[bytes, str]:
+    """Returns (mp3 bytes, source) where source is 'cache' or 'elevenlabs'. Raises TTSError on any failure."""
+    text = tts_prepare(text, lang)
     p = _tts_path(text, lang)
     if p.exists():
-        return p.read_bytes()
+        TTS_STATS["cache"] += 1
+        log.info("TTS OK [cache] lang=%s chars=%d voice=%s model=%s", lang, len(text), ELEVEN_VOICE, ELEVEN_MODEL)
+        return p.read_bytes(), "cache"
     if not ELEVEN_KEY:
-        raise RuntimeError("no ElevenLabs key")
-    r = httpx.post(
-        f"https://api.elevenlabs.io/v1/text-to-speech/{ELEVEN_VOICE}",
-        params={"output_format": "mp3_44100_128"},
-        headers={"xi-api-key": ELEVEN_KEY, "Content-Type": "application/json"},
-        json={"text": text, "model_id": "eleven_multilingual_v2",
-              "voice_settings": {"stability": 0.55, "similarity_boost": 0.75, "style": 0.15, "use_speaker_boost": True}},
-        timeout=40,
-    )
+        raise TTSError("no ELEVENLABS_API_KEY configured")
+    body = {"text": text, "model_id": ELEVEN_MODEL}
+    if ELEVEN_MODEL in _LANG_CODE_MODELS:
+        body["language_code"] = lang
+    if ELEVEN_MODEL == "eleven_v3":
+        body["voice_settings"] = {"stability": 0.5}
+    else:
+        body["voice_settings"] = {"stability": 0.55, "similarity_boost": 0.75, "style": 0.1, "use_speaker_boost": True}
+    t0 = time.time()
+    try:
+        r = httpx.post(
+            f"https://api.elevenlabs.io/v1/text-to-speech/{ELEVEN_VOICE}",
+            params={"output_format": "mp3_44100_128"},
+            headers={"xi-api-key": ELEVEN_KEY, "Content-Type": "application/json"},
+            json=body, timeout=40,
+        )
+    except httpx.HTTPError as e:
+        raise TTSError(f"network error: {type(e).__name__}") from e
     if r.status_code != 200:
-        raise RuntimeError(f"ElevenLabs {r.status_code}: {r.text[:160]}")
+        try:
+            d = r.json().get("detail", {})
+            why = d.get("code") or d.get("status") or str(d)[:80]
+        except Exception:
+            why = r.text[:80]
+        raise TTSError(f"ElevenLabs HTTP {r.status_code}: {why}")
     p.write_bytes(r.content)
-    return r.content
+    TTS_STATS["elevenlabs"] += 1
+    TTS_STATS["last_ok_ms"] = int((time.time() - t0) * 1000)
+    log.info("TTS OK [elevenlabs] lang=%s chars=%d bytes=%d %.2fs voice=%s model=%s", lang, len(text), len(r.content), time.time() - t0, ELEVEN_VOICE, ELEVEN_MODEL)
+    return r.content, "elevenlabs"
 
 
 @app.post("/tts")
 def tts(req: TTSReq):
-    text = req.text.strip()
-    if not text:
+    if not req.text.strip():
         raise HTTPException(400, "empty text")
-    if len(text) > 900:
-        text = text[:900]
     try:
-        audio = synthesize(text, req.lang)
-        return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=86400", "X-TTS-Source": "elevenlabs"})
-    except Exception as e:
-        log.warning("tts fallback: %s", str(e)[:200])
-        return JSONResponse(status_code=503, content={"fallback": True, "lang": req.lang, "detail": "ElevenLabs unavailable; use browser speechSynthesis"})
+        audio, source = synthesize(req.text, req.lang)
+        return Response(content=audio, media_type="audio/mpeg",
+                        headers={"Cache-Control": "public, max-age=86400", "X-TTS-Source": source, "X-TTS-Voice": ELEVEN_VOICE, "X-TTS-Model": ELEVEN_MODEL,
+                                 "Access-Control-Expose-Headers": "X-TTS-Source, X-TTS-Voice, X-TTS-Model"})
+    except TTSError as e:
+        TTS_STATS["fallback"] += 1
+        TTS_STATS["last_error"] = str(e)
+        log.warning("TTS FALLBACK [browser speech will be used] lang=%s reason=%s", req.lang, e)
+        return JSONResponse(status_code=503, headers={"X-TTS-Source": "fallback", "Access-Control-Expose-Headers": "X-TTS-Source"},
+                            content={"fallback": True, "lang": req.lang, "reason": str(e), "detail": "ElevenLabs unavailable; use browser speechSynthesis"})
+
+
+@app.post("/tts/report")
+def tts_report(rep: TTSReport):
+    """The browser tells us when it actually spoke with speechSynthesis, so the server log shows the whole story."""
+    TTS_STATS["browser_speech"] += 1
+    log.warning("TTS BROWSER-SPEECH used by client lang=%s chars=%d reason=%s", rep.lang, rep.chars, rep.reason[:120] or "elevenlabs unavailable")
+    return {"ok": True}
 
 
 def _prewarm(texts: list[tuple[str, str]]):
     for text, lang in texts:
         try:
             synthesize(text, lang)
-        except Exception as e:
-            log.info("prewarm skipped: %s", str(e)[:100])
+        except TTSError as e:
+            log.info("TTS prewarm stopped: %s", str(e)[:100])
             break
 
 

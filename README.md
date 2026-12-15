@@ -25,6 +25,15 @@ Python is always invoked as `C:\mm\.venv\Scripts\python.exe -m ...` (Device Guar
 `GET /health` · `GET /demo-sample` · `POST /analyze-rx` (Gemini → rules + Adaption → voice + blister packs) · `POST /verify-strip` ·
 `POST /tts` · plus `POST /preview`, `POST /publish`, `GET /published`, `POST|GET /events`, `POST /events/clear`, `POST /reset`.
 
+## Spoken Tamil / Hindi (ElevenLabs)
+- Scripts are short everyday sentences, built from templates in `backend/main.py` (time of day once, then each medicine; "next tablet" between medicines).
+- Pick a voice by ear: `C:\mm\.venv\Scripts\python.exe -m backend.tts_probe` renders the same Tamil line with 5 voices x 2 models into `sample/tts_probe/`
+  (add `--lang hi` for Hindi). Then set in `.env`:
+  `ELEVENLABS_VOICE_ID=<voice id>` and optionally `ELEVENLABS_MODEL=eleven_v3` (default `eleven_multilingual_v2`).
+- Logs (`backend/.cache/backend.err.log`): `TTS OK [elevenlabs]`, `TTS OK [cache]`, `TTS FALLBACK [browser speech will be used] reason=...`,
+  `TTS BROWSER-SPEECH used by client`. `/health` shows the active voice/model and counters. Browser console shows `[tts] ...` lines.
+- Audio for the published schedule is pre-generated at publish time, so the first tap plays instantly.
+
 ## Design notes
 - Keys live only in `.env`, read by the backend. The browser never sees them.
 - `UNCERTAIN` is the fail-safe: any verification error, non-strip photo, or low confidence never turns into a green MATCH.

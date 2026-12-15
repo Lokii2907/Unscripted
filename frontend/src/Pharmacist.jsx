@@ -17,8 +17,9 @@ const STEPS = [
   'Drafting Tamil / Hindi instructions and rendering blister packs…',
 ]
 
+const FOOD_WORD = { before_food: 'before food', after_food: 'after food', with_food: 'with food', any: 'any time' }
 const riskOf = (m) => {
-  const open = m.flags.filter((f) => f.level !== 'info')
+  const open = m.flags.filter((f) => f.level !== 'info' && !f.ack)
   if (open.some((f) => f.level === 'red')) return 'red'
   if (open.length) return 'amber'
   return 'ok'
@@ -48,7 +49,7 @@ function Flag({ f, onAck }) {
   const needs = f.level !== 'info'
   return (
     <div className={'flag ' + f.level}>
-      <span className="src">{f.level === 'red' ? 'Alert' : f.level === 'amber' ? 'Review' : 'Note'}</span>
+      <span className="tag">{f.level === 'red' ? 'Alert' : f.level === 'amber' ? 'Review' : 'Note'}</span>
       <span style={{ flex: 1 }}>{f.message} <span className="src">· {f.source}</span></span>
       {needs && (
         <label><input type="checkbox" checked={!!f.ack} onChange={(e) => onAck(e.target.checked)} />Reviewed</label>
@@ -68,6 +69,20 @@ function MedCard({ m, onChange, onRemove }) {
   const first = m.timing_slots.find((s) => m.voice?.[s])
   return (
     <article className="med" data-risk={riskOf(m)}>
+      <div className="med-head">
+        <div>
+          <h4>{m.medicine_name || 'New medicine'}{m.strength ? ` · ${m.strength}` : ''}</h4>
+          <div className="sub">
+            {m.timing_slots.map((s) => SLOTS.find((x) => x.id === s)?.label).filter(Boolean).join(' · ') || 'No dose time set'} · {FOOD_WORD[m.food_rule] || 'any time'}
+          </div>
+        </div>
+        {(() => {
+          const r = riskOf(m); const has = m.flags.some((f) => f.level !== 'info')
+          return r === 'red' ? <span className="chip red dotted">Alert — review needed</span>
+            : r === 'amber' ? <span className="chip amber dotted">Needs review</span>
+            : <span className="chip teal dotted">{has ? 'Reviewed' : 'No flags'}</span>
+        })()}
+      </div>
       <div className="med-top">
         <div className="blister">
           {m.strip_url && <img src={api.asset(m.strip_url)} alt="" />}
@@ -195,16 +210,16 @@ export default function Pharmacist({ draft, setDraft, onPublished, published, go
 
   return (
     <main className="page">
-      <div className="row" style={{ justifyContent: 'space-between', marginBottom: 20 }}>
+      <div className="page-head">
         <div><h1>Pharmacist Console</h1><p className="muted">Scan, review and approve. Nothing reaches the patient until you publish.</p></div>
-        {published?.version ? <span className="chip green">Live on patient screen · v{published.version}</span> : <span className="chip slate">Nothing published yet</span>}
+        {published?.version ? <span className="chip green dotted">Live on patient screen · v{published.version}</span> : <span className="chip slate dotted">Nothing published yet</span>}
       </div>
 
       <div className="two-col">
         {/* ---------------- left: input ---------------- */}
         <section>
           <div className="card">
-            <div className="card-head"><h3>1 · Prescription</h3></div>
+            <div className="card-head"><h3><span className="step">1</span>Prescription</h3></div>
             <div className="stack">
               <DropZone title="Upload prescription photo" hint="Drag & drop, or click to choose / capture" file={rxFile} onFile={setRxFile}
                 preview={rxPrev || (draft?.rx_image && !rxFile ? draft.rx_image : '')} />
@@ -225,7 +240,7 @@ export default function Pharmacist({ draft, setDraft, onPublished, published, go
 
           {draft && (
             <div className="card">
-              <div className="card-head"><h3>2 · Patient &amp; language</h3></div>
+              <div className="card-head"><h3><span className="step">2</span>Patient &amp; language</h3></div>
               <div className="stack">
                 <label className="field">Patient name
                   <input type="text" value={draft.patient_name || ''} onChange={(e) => setDraft({ ...draft, patient_name: e.target.value })} /></label>
@@ -256,11 +271,11 @@ export default function Pharmacist({ draft, setDraft, onPublished, published, go
             <>
               {draft.warnings?.map((w, i) => <div key={i} className="banner amber" style={{ marginBottom: 14 }} role="alert"><div><strong>Heads-up.</strong> {w}</div></div>)}
               <div className="card-head" style={{ marginBottom: 12 }}>
-                <h3>3 · Review &amp; edit medicines</h3>
+                <h3><span className="step">3</span>Review &amp; edit medicines</h3>
                 <div className="row">
-                  {reds > 0 && <span className="chip red">{reds} alert{reds > 1 ? 's' : ''}</span>}
-                  {ambers > 0 && <span className="chip amber">{ambers} to review</span>}
-                  {reds + ambers === 0 && <span className="chip teal">No open flags</span>}
+                  {reds > 0 && <span className="chip red dotted">{reds} alert{reds > 1 ? 's' : ''}</span>}
+                  {ambers > 0 && <span className="chip amber dotted">{ambers} to review</span>}
+                  {reds + ambers === 0 && <span className="chip teal dotted">No open flags</span>}
                 </div>
               </div>
               {meds.map((m) => <MedCard key={m.id} m={m} onChange={(p) => patch(m.id, p)} onRemove={() => remove(m.id)} />)}
