@@ -1,0 +1,17 @@
+# secrets
+.env
+.env.*
+# dependencies / build output
+node_modules/
+frontend/dist/
+__pycache__/
+*.pyc
+# runtime cache (logs, generated strips, TTS audio)
+backend/.cache/
+# real patient prescription photos (contain names/ages of private individuals)
+sample/*.jpeg
+sample/*.jpg
+sample/*.png
+!sample/strips/
+# pitch deck
+*.pptx
