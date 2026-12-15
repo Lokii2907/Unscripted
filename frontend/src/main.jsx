@@ -3,4 +3,6 @@ import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
 import './styles.css'
 
-createRoot(document.getElementById('root')).render(<App />)
+import { initApi } from './api.js'
+
+initApi().finally(() => createRoot(document.getElementById('root')).render(<App />))

@@ -1,0 +1,20 @@
+# Render blueprint: hosts the FastAPI backend. Secrets are entered in the Render dashboard, never committed.
+services:
+  - type: web
+    name: marundhumitra-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: ALLOWED_ORIGINS
+        value: https://unscripted-nu.vercel.app
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ADAPTION_API_KEY
+        sync: false
+      - key: ELEVENLABS_API_KEY
+        sync: false

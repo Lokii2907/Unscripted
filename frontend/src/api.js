@@ -1,5 +1,26 @@
 // Thin client for the FastAPI backend. No API keys live in the browser.
-export const API = import.meta.env.VITE_API_URL || `${location.protocol}//${location.hostname}:8000`
+// The API base is resolved once at startup (see initApi) so a deployed frontend can be pointed at a new backend
+// without rebuilding: VITE_API_URL (build time) > local dev > api-config.json (runtime).
+export let API = import.meta.env.VITE_API_URL || ''
+const CONFIG_URLS = [
+  'https://raw.githubusercontent.com/Lokii2907/Unscripted/main/api-config.json', // editable without a redeploy
+  '/api-config.json',
+]
+const isLocalHost = /^(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname)
+
+export async function initApi() {
+  if (API) return API
+  if (isLocalHost) { API = `${location.protocol}//${location.hostname}:8000`; return API }
+  for (const u of CONFIG_URLS) {
+    try {
+      const r = await fetch(u + (u.startsWith('http') ? `?t=${Date.now()}` : ''), { cache: 'no-store' })
+      if (!r.ok) continue
+      const url = ((await r.json()).api_url || '').trim().replace(/\/+$/, '')
+      if (/^https:\/\//.test(url)) { API = url; return API }
+    } catch { /* try the next source */ }
+  }
+  return API
+}
 
 export const asset = (p) => (!p ? '' : /^(https?:|data:|blob:)/.test(p) ? p : API + p)
 
